@@ -561,7 +561,17 @@ static int addk (FuncState *fs, TValue *key, TValue *v) {
      table has no metatable, so it does not need to invalidate cache */
   setivalue(&val, k);
   luaH_finishset(L, fs->ls->h, key, idx, &val);
-  luaM_growvector(L, f->k, k, f->sizek, TValue, MAXARG_Ax, "constants");
+  if (k + 1 > f->sizek) {
+    int oldsz_k = f->sizek;
+    int newsz_k = oldsz_k >= MAXARG_Ax / 2 ? MAXARG_Ax : (oldsz_k * 2 < 4 ? 4 : oldsz_k * 2);
+    TValue *nk = luaM_newvector(L, newsz_k, TValue);
+    if (f->k != NULL) {
+      for (int ik = 0; ik < oldsz_k; ik++) setobj(L, &nk[ik], &f->k[ik]);
+      luaM_freearray(L, f->k, oldsz_k);
+    }
+    f->k = nk;
+    f->sizek = newsz_k;
+  }
   while (oldsize < f->sizek) setnilvalue(&f->k[oldsize++]);
   setobj(L, &f->k[k], v);
   fs->nk++;

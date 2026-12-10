@@ -570,7 +570,14 @@ void luaH_resize (lua_State *L, Table *t, unsigned int newasize,
     exchangehashpart(t, &newt);  /* and hash (in case of errors) */
   }
   /* allocate new array */
-  newarray = luaM_reallocvector(L, t->array, oldasize, newasize, TValue);
+  newarray = newasize ? luaM_newvectorchecked(L, newasize, TValue) : NULL;
+  if (newarray != NULL && t->array != NULL) {
+    unsigned int lim = oldasize < newasize ? oldasize : newasize;
+    for (unsigned int k = 0; k < lim; k++)
+      setobj2t(L, &newarray[k], &t->array[k]);
+  }
+  if (newarray != NULL || newasize == 0)
+    luaM_freearray(L, t->array, oldasize);
   if (l_unlikely(newarray == NULL && newasize > 0)) {  /* allocation failed? */
     freehash(L, &newt);  /* release new hash part */
     luaM_error(L);  /* raise error (with array unchanged) */
@@ -697,7 +704,13 @@ static void luaH_newkey (lua_State *L, Table *t, const TValue *key,
       while (othern + gnext(othern) != mp)  /* find previous */
         othern += gnext(othern);
       gnext(othern) = cast_int(f - othern);  /* rechain to point to 'f' */
-      *f = *mp;  /* copy colliding node into free pos. (mp->next also goes) */
+      { /* CrypDom EA-safe Node copy (tagged value + tagged key + next) */
+        TValue tk_;
+        setobj(L, gval(f), gval(mp));
+        getnodekey(L, &tk_, mp);
+        setnodekey(L, f, &tk_);
+        gnext(f) = gnext(mp);
+      }
       if (gnext(mp) != 0) {
         gnext(f) += cast_int(mp - f);  /* correct 'next' */
         gnext(mp) = 0;  /* now 'mp' is free */

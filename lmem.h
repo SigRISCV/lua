@@ -64,15 +64,47 @@
 #define luaM_newobject(L,tag,s)	luaM_malloc_(L, (s), tag)
 
 #define luaM_growvector(L,v,nelems,size,t,limit,e) \
-	((v)=cast(t *, luaM_growaux_(L,v,nelems,&(size),sizeof(t), \
-                         luaM_limitN(limit,t),e)))
+  do { \
+    if ((nelems) + 1 > (size)) { \
+      int oldsz__ = (size); \
+      int lim__ = luaM_limitN(limit, t); \
+      int newsz__; \
+      if (oldsz__ >= lim__ / 2) { \
+        if (oldsz__ >= lim__) luaG_runerror(L, "too many %s (limit is %d)", (e), lim__); \
+        newsz__ = lim__; \
+      } else { \
+        newsz__ = oldsz__ * 2; \
+        if (newsz__ < 4) newsz__ = 4; \
+      } \
+      t *nv__ = luaM_newvector(L, newsz__, t); \
+      if ((v) != NULL) { \
+        for (int i__ = 0; i__ < oldsz__; i__++) nv__[i__] = (v)[i__]; \
+        luaM_freearray(L, (v), oldsz__); \
+      } \
+      (v) = nv__; \
+      (size) = newsz__; \
+    } \
+  } while (0)
 
 #define luaM_reallocvector(L, v,oldn,n,t) \
    (cast(t *, luaM_realloc_(L, v, cast_sizet(oldn) * sizeof(t), \
                                   cast_sizet(n) * sizeof(t))))
 
 #define luaM_shrinkvector(L,v,size,fs,t) \
-   ((v)=cast(t *, luaM_shrinkvector_(L, v, &(size), fs, sizeof(t))))
+  do { \
+    int oldsz__ = (size); \
+    int newsz__ = (fs); \
+    if (newsz__ != oldsz__) { \
+      t *nv__ = newsz__ ? luaM_newvector(L, newsz__, t) : NULL; \
+      if ((v) != NULL && nv__ != NULL) { \
+        int lim__ = oldsz__ < newsz__ ? oldsz__ : newsz__; \
+        for (int i__ = 0; i__ < lim__; i__++) nv__[i__] = (v)[i__]; \
+      } \
+      if ((v) != NULL) luaM_freearray(L, (v), oldsz__); \
+      (v) = nv__; \
+      (size) = newsz__; \
+    } \
+  } while (0)
 
 LUAI_FUNC l_noret luaM_toobig (lua_State *L);
 

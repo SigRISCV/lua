@@ -224,8 +224,15 @@ int luaD_reallocstack (lua_State *L, int newsize, int raiseerror) {
   lua_assert(newsize <= LUAI_MAXSTACK || newsize == ERRORSTACKSIZE);
   relstack(L);  /* change pointers to offsets */
   G(L)->gcstopem = 1;  /* stop emergency collection */
-  newstack = luaM_reallocvector(L, L->stack.p, oldsize + EXTRA_STACK,
-                                   newsize + EXTRA_STACK, StackValue);
+  newstack = (StackValue *)luaM_malloc_(L, (size_t)(newsize + EXTRA_STACK) * sizeof(StackValue), 0);
+  if (newstack != NULL && L->stack.p != NULL) {
+    int lim = (oldsize < newsize ? oldsize : newsize) + EXTRA_STACK;
+    for (int k = 0; k < lim; k++) {
+      setobjs2s(L, newstack + k, L->stack.p + k);
+      newstack[k].tbclist.delta = L->stack.p[k].tbclist.delta;
+    }
+    luaM_freearray(L, L->stack.p, oldsize + EXTRA_STACK);
+  }
   G(L)->gcstopem = oldgcstop;  /* restore emergency collection */
   if (l_unlikely(newstack == NULL)) {  /* reallocation failed? */
     correctstack(L);  /* change offsets back to pointers */

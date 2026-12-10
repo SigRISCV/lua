@@ -88,7 +88,14 @@ void luaS_resize (lua_State *L, int nsize) {
   TString **newvect;
   if (nsize < osize)  /* shrinking table? */
     tablerehash(tb->hash, osize, nsize);  /* depopulate shrinking part */
-  newvect = luaM_reallocvector(L, tb->hash, osize, nsize, TString*);
+  newvect = nsize ? (TString **)luaM_malloc_(L, (size_t)nsize * sizeof(TString *), 0) : NULL;
+  if (newvect != NULL && tb->hash != NULL) {
+    int lim = osize < nsize ? osize : nsize;
+    for (int k = 0; k < lim; k++)
+      newvect[k] = tb->hash[k];
+  }
+  if (newvect != NULL || nsize == 0)
+    luaM_freearray(L, tb->hash, osize);
   if (l_unlikely(newvect == NULL)) {  /* reallocation failed? */
     if (nsize < osize)  /* was it shrinking table? */
       tablerehash(tb->hash, nsize, osize);  /* restore to original size */

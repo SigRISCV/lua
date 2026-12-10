@@ -197,8 +197,24 @@ static int new_localvar (LexState *ls, TString *name) {
   Vardesc *var;
   checklimit(fs, dyd->actvar.n + 1 - fs->firstlocal,
                  MAXVARS, "local variables");
-  luaM_growvector(L, dyd->actvar.arr, dyd->actvar.n + 1,
-                  dyd->actvar.size, Vardesc, SHRT_MAX, "local variables");
+  if (dyd->actvar.n + 2 > dyd->actvar.size) {
+    int oldsz_v = dyd->actvar.size;
+    int newsz_v = oldsz_v >= SHRT_MAX / 2 ? SHRT_MAX : (oldsz_v * 2 < 4 ? 4 : oldsz_v * 2);
+    Vardesc *nv = luaM_newvector(L, newsz_v, Vardesc);
+    if (dyd->actvar.arr != NULL) {
+      for (int iv = 0; iv < dyd->actvar.n; iv++) {
+        if (dyd->actvar.arr[iv].vd.kind == RDKCTC)
+          setobj(L, &nv[iv].k, &dyd->actvar.arr[iv].k);
+        nv[iv].vd.kind = dyd->actvar.arr[iv].vd.kind;
+        nv[iv].vd.ridx = dyd->actvar.arr[iv].vd.ridx;
+        nv[iv].vd.pidx = dyd->actvar.arr[iv].vd.pidx;
+        nv[iv].vd.name = dyd->actvar.arr[iv].vd.name;
+      }
+      luaM_freearray(L, dyd->actvar.arr, oldsz_v);
+    }
+    dyd->actvar.arr = nv;
+    dyd->actvar.size = newsz_v;
+  }
   var = &dyd->actvar.arr[dyd->actvar.n++];
   var->vd.kind = VDKREG;  /* default */
   var->vd.name = name;
@@ -765,7 +781,15 @@ static void close_func (LexState *ls) {
   luaM_shrinkvector(L, f->lineinfo, f->sizelineinfo, fs->pc, ls_byte);
   luaM_shrinkvector(L, f->abslineinfo, f->sizeabslineinfo,
                        fs->nabslineinfo, AbsLineInfo);
-  luaM_shrinkvector(L, f->k, f->sizek, fs->nk, TValue);
+  if (fs->nk != f->sizek) {
+    TValue *nk = fs->nk ? luaM_newvector(L, fs->nk, TValue) : NULL;
+    if (f->k != NULL && nk != NULL) {
+      for (int ik = 0; ik < fs->nk; ik++) setobj(L, &nk[ik], &f->k[ik]);
+    }
+    if (f->k != NULL) luaM_freearray(L, f->k, f->sizek);
+    f->k = nk;
+    f->sizek = fs->nk;
+  }
   luaM_shrinkvector(L, f->p, f->sizep, fs->np, Proto *);
   luaM_shrinkvector(L, f->locvars, f->sizelocvars, fs->ndebugvars, LocVar);
   luaM_shrinkvector(L, f->upvalues, f->sizeupvalues, fs->nups, Upvaldesc);

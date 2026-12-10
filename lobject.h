@@ -115,9 +115,17 @@ typedef struct TValue {
 
 
 /* main macro to copy values (from 'obj2' to 'obj1') */
+static l_inline void lua_crypdom_copy_val (Value *dst, const Value *src, lu_byte tt) {
+  if (tt & (1 << 6)) dst->gc = src->gc;
+  else if ((tt & 0x0f) == LUA_TLIGHTUSERDATA) dst->p = src->p;
+  else if (tt == (LUA_TFUNCTION | (1 << 4))) dst->f = src->f;
+  else dst->i = src->i;
+}
+
 #define setobj(L,obj1,obj2) \
 	{ TValue *io1=(obj1); const TValue *io2=(obj2); \
-          io1->value_ = io2->value_; settt_(io1, io2->tt_); \
+          lu_byte tt_ = io2->tt_; \
+          lua_crypdom_copy_val(&io1->value_, &io2->value_, tt_); settt_(io1, tt_); \
 	  checkliveness(L,io1); lua_assert(!isnonstrictnil(io1)); }
 
 /*
@@ -710,14 +718,16 @@ typedef union Node {
 /* copy a value into a key */
 #define setnodekey(L,node,obj) \
 	{ Node *n_=(node); const TValue *io_=(obj); \
-	  n_->u.key_val = io_->value_; n_->u.key_tt = io_->tt_; \
+	  lu_byte tt_ = io_->tt_; \
+	  lua_crypdom_copy_val(&n_->u.key_val, &io_->value_, tt_); n_->u.key_tt = tt_; \
 	  checkliveness(L,io_); }
 
 
 /* copy a value from a key */
 #define getnodekey(L,obj,node) \
 	{ TValue *io_=(obj); const Node *n_=(node); \
-	  io_->value_ = n_->u.key_val; io_->tt_ = n_->u.key_tt; \
+	  lu_byte tt_ = n_->u.key_tt; \
+	  lua_crypdom_copy_val(&io_->value_, &n_->u.key_val, tt_); io_->tt_ = tt_; \
 	  checkliveness(L,io_); }
 
 

@@ -1828,7 +1828,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
            these values (starting at 'ra + 4')
         */
         /* push function, state, and control variable */
-        memcpy(ra + 4, ra, 3 * sizeof(*ra));
+        { int mi_; for (mi_ = 0; mi_ < 3; mi_++) setobjs2s(L, ra + 4 + mi_, ra + mi_); }
         L->top.p = ra + 4 + 3;
         ProtectNT(luaD_call(L, ra + 4, GETARG_C(i)));  /* do the call */
         updatestack(ci);  /* stack may have changed */
